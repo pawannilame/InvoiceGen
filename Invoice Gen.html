@@ -1,0 +1,809 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>InvoiceGen</title>
+    <!-- Version: 1.0.34 (Favicon Added) -->
+
+    <!-- Favicon -->
+    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24' fill='none' stroke='%232563eb' stroke-width='2' stroke-linecap='round' stroke-linejoin='round' class='lucide lucide-file-text'%3E%3Cpath d='M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z'/%3E%3Cpath d='M14 2v6h6'/%3E%3Cpath d='M10 12H8'/%3E%3Cpath d='M16 16H8'/%3E%3Cpath d='M16 12H12'/%3E%3C/svg%3E">
+    
+    <!-- Quill Rich Text Editor CSS -->
+    <link href="https://cdn.jsdelivr.net/npm/quill@2.0.0-rc.2/dist/quill.snow.css" rel="stylesheet" />
+    
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- Custom CSS for print-specific styling and other non-Tailwind styles -->
+    <style>
+        @page {
+            size: A4;
+            /* Updated margins: top/bottom 0.5cm, left/right 1cm */
+            margin: 0.5cm 1cm;
+        }
+
+        body {
+            font-family: 'Inter', sans-serif;
+        }
+        
+        /* New rule to set the font for the "Bill To:" textarea */
+        #bill-to {
+            font-family: 'Times New Roman', Times, serif;
+        }
+
+        /* Hide buttons and footer when printing */
+        @media print {
+            .no-print,
+            .hide-on-print {
+                display: none !important;
+            }
+            /* Show the print-only text when printing */
+            .print-only {
+                display: block !important;
+            }
+            /* Explicitly hide the calendar icon on the date input */
+            .date-input-container input[type="date"] {
+                display: none;
+            }
+
+            body {
+                -webkit-print-color-adjust: exact;
+                print-color-adjust: exact;
+            }
+
+            .invoice-container {
+                /* The !important rule ensures this override takes precedence */
+                box-shadow: none !important;
+                border: none;
+            }
+            
+            /* --- Corrected Quill editor print rules --- */
+            /* Hide the toolbar and placeholder, and remove the border */
+            .ql-toolbar.ql-snow {
+                display: none !important;
+            }
+            .notes-editor-container {
+                border: none;
+            }
+            /* Explicitly set the background to white and remove padding for printing */
+            .ql-editor {
+                background-color: white !important;
+                padding: 0 !important;
+                border: none !important; /* Added a rule to remove border from the editor itself */
+            }
+            
+            /* Rule to remove the border from the "Bill To:" field */
+            #bill-to {
+                border: none !important;
+                padding: 0 !important;
+            }
+
+            /* --- This is the new, more specific fix for the print preview issue --- */
+            /* It targets the Quill editor container to remove all borders and outlines. */
+            .notes-editor-container .ql-container.ql-snow,
+            .notes-editor-container .ql-container {
+                border: none !important;
+                box-shadow: none !important;
+                outline: none !important;
+            }
+        }
+
+        /* Custom toggle switch styling */
+        .toggle-switch {
+            position: relative;
+            display: inline-block;
+            width: 44px;
+            height: 24px;
+        }
+        .toggle-switch input {
+            opacity: 0;
+            width: 0;
+            height: 0;
+        }
+        .slider {
+            position: absolute;
+            cursor: pointer;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            /* Default color for the slider is now green, to match the quotation theme */
+            background-color: #16a34a; /* green-600 */
+            transition: .4s;
+            border-radius: 24px;
+        }
+        .slider:before {
+            position: absolute;
+            content: "";
+            height: 16px;
+            width: 16px;
+            left: 4px;
+            bottom: 4px;
+            background-color: white;
+            transition: .4s;
+            border-radius: 50%;
+        }
+        /* When input is checked (Invoice), the slider color changes to red */
+        input:checked + .slider {
+            background-color: #dc2626; /* red-600 */
+        }
+        input:checked + .slider:before {
+            transform: translateX(20px);
+        }
+        /* Hide the print-only text on screen */
+        .print-only {
+            display: none;
+        }
+        /* CSS for graying out the disabled sections on the screen */
+        .disabled-section {
+            opacity: 0.5;
+        }
+        /* Removes border from all inputs that have 'no-border' class */
+        .no-border {
+            border: none !important;
+            box-shadow: none !important;
+            padding: 0 !important;
+        }
+        /* Removes border and background from the quotation/invoice number input on focus */
+        .no-border:focus {
+            outline: none !important;
+            box-shadow: none !important;
+            background-color: transparent !important;
+        }
+
+        /* --- Quotation Theme Specific Styling (Green & Blue) --- */
+        .quotation-theme .header-bg {
+            background-color: #2563eb !important; /* blue-600 */
+        }
+
+        .quotation-theme .accent-text {
+            color: #2563eb !important; /* blue-600 */
+        }
+
+        .quotation-theme .accent-border {
+            border-color: #2563eb !important; /* blue-600 */
+        }
+
+        .quotation-theme .accent-focus-ring:focus {
+            --tw-ring-color: #2563eb !important; /* blue-600 */
+        }
+        
+        .quotation-theme .add-item-button {
+            background-color: #16a34a !important; /* green-600 */
+            --tw-shadow-color: #16a34a;
+        }
+        .quotation-theme .add-item-button:hover {
+            background-color: #15803d !important; /* green-700 */
+        }
+
+        .quotation-theme .accent-button {
+            background-color: #2563eb !important; /* blue-600 */
+            --tw-shadow-color: #2563eb;
+        }
+        .quotation-theme .accent-button:hover {
+            background-color: #1d4ed8 !important; /* blue-700 */
+        }
+        
+        /* The slider for quotation mode is already handled by the checked state */
+        .quotation-theme #terms-and-conditions-section {
+            border-left-color: #16a34a; /* green-600 */
+        }
+        
+        /* This rule removes the focus outline from the Quill editor container on the main screen */
+        .notes-editor-container .ql-container.ql-snow:focus,
+        .notes-editor-container .ql-editor:focus,
+        .notes-editor-container .ql.blank:focus {
+            outline: 0 !important;
+            box-shadow: none !important;
+        }
+    </style>
+</head>
+<body class="bg-gray-100 flex items-center justify-center min-h-screen p-4">
+
+    <div class="invoice-container bg-white p-8 rounded-lg shadow-xl w-full max-w-4xl quotation-theme">
+        
+        <!-- Header -->
+        <div class="flex justify-between items-start mb-8">
+            <div>
+                <!-- Swapped the positions of the p tags and updated the margins -->
+                <div class="flex items-center mb-2 no-print">
+                    <p class="font-bold text-gray-800 mr-2">Quotation</p>
+                    <label class="toggle-switch">
+                        <!-- Removed 'checked' attribute so it starts in the 'Quotation' position -->
+                        <input type="checkbox" id="document-type-toggle">
+                        <span class="slider"></span>
+                    </label>
+                    <p class="font-bold text-gray-800 ml-2">Invoice</p>
+                </div>
+                <h1 id="document-title" class="text-3xl font-bold text-gray-800">QUOTATION</h1>
+                <div class="mt-2 text-gray-600">
+                    <!-- Updated invoice number input - removed underline class -->
+                    <p>Quotation # <input type="text" id="invoice-number" class="w-24 px-1 no-border focus:outline-none focus:ring-2 focus:ring-red-500 accent-focus-ring" value="QTN-6501"></p>
+                    <!-- Updated date input - removed underline class and added container for print fix -->
+                    <div class="date-input-container flex items-center">
+                        <p>Date: </p>
+                        <input type="date" id="invoice-date" class="no-border w-32 px-1 focus:outline-none focus:ring-2 focus:ring-red-500 accent-focus-ring">
+                        <!-- New print-only span to display the date when printing -->
+                        <span id="invoice-date-print" class="print-only ml-1"></span>
+                    </div>
+                </div>
+            </div>
+            <!-- Company Info -->
+            <div class="text-right">
+                <h2 class="text-2xl font-bold text-red-600 accent-text">LUMOS INFORMATION TECHNOLOGY</h2>
+                <p class="text-gray-600 mt-1">146/5, Kahengama, Kuruwita, 70500</p>
+                <!-- This line has been updated to remove the "Mobile :" prefix -->
+                <p class="text-gray-600">+94 77 917 0 217 | lumosit@yahoo.com</p>
+                <!-- New line for the website link -->
+                <p class="text-gray-600"><a href="https://www.lumos.com.lk" class="text-gray-600 hover:underline">www.lumos.com.lk</a></p>
+            </div>
+        </div>
+        
+        <hr class="border-gray-200 mb-8">
+
+        <!-- Bill To / Ship To -->
+        <div class="mb-4">
+            <div>
+                <p class="font-bold text-gray-800">Bill To:</p>
+                <textarea id="bill-to" rows="4" class="w-64 p-2 rounded-md border border-gray-300 focus:outline-none focus:ring-2 focus:ring-red-500 accent-focus-ring" placeholder="Client Name&#10;Client Address&#10;City, State, ZIP"></textarea>
+            </div>
+        </div>
+
+        <!-- Invoice Table -->
+        <div class="mb-8">
+            <table class="w-full text-left">
+                <thead>
+                    <tr class="bg-red-600 text-white header-bg">
+                        <th class="p-3 rounded-tl-lg">Description</th>
+                        <th class="p-3 text-right">Quantity</th>
+                        <th class="p-3 text-right">Unit Price</th>
+                        <th class="p-3 text-right rounded-tr-lg">Line Total</th>
+                        <th class="p-3 rounded-tr-lg no-print"></th>
+                    </tr>
+                </thead>
+                <tbody id="invoice-items">
+                    <!-- Item rows will be added here by JS -->
+                    <tr class="item-row border-b border-gray-200">
+                        <td class="p-3">
+                            <input type="text" class="w-full bg-transparent focus:outline-none description uppercase" placeholder="Item description">
+                        </td>
+                        <td class="p-3 text-right"><input type="number" class="w-20 text-right bg-transparent focus:outline-none quantity" value="0" min="0"></td>
+                        <td class="p-3 text-right"><input type="text" class="w-20 text-right bg-transparent focus:outline-none price" value="0.00"></td>
+                        <td class="p-3 text-right total-price">LKR 0.00</td>
+                        <td class="p-3 text-right no-print"><button onclick="removeItem(this)" class="text-red-500 hover:text-red-700 font-bold">X</button></td>
+                    </tr>
+                </tbody>
+            </table>
+            <div class="mt-4 no-print">
+                <button id="add-item" class="bg-green-500 text-white px-4 py-2 rounded-md shadow hover:bg-green-600 transition-colors add-item-button">Add Item</button>
+            </div>
+        </div>
+
+        <!-- Totals Section -->
+        <div class="flex justify-end mb-8">
+            <div class="w-full max-w-sm">
+                <div class="flex justify-between items-center mb-2">
+                    <p class="font-bold text-gray-800">Subtotal</p>
+                    <p id="subtotal" class="font-bold text-gray-800">LKR 0.00</p>
+                </div>
+                
+                <!-- Discount Row with Toggle and Type Selection -->
+                <div id="discount-row" class="flex justify-between items-center mb-2">
+                    <p class="text-gray-600 flex items-center">
+                        Discount 
+                        <label class="toggle-switch ml-2 no-print">
+                            <!-- Removed the 'checked' attribute -->
+                            <input type="checkbox" id="enable-discount">
+                            <span class="slider"></span>
+                        </label>
+                        <select id="discount-type" class="w-16 ml-2 text-center text-red-600 font-bold bg-transparent no-border focus:outline-none focus:ring-2 focus:ring-red-500 accent-text accent-focus-ring accent-border" disabled>
+                            <option value="percentage">%</option>
+                            <option value="amount">LKR</option>
+                        </select>
+                        <input type="number" id="discount-value" class="w-16 text-right no-border px-1 focus:outline-none focus:ring-2 focus:ring-red-500 accent-focus-ring" value="0" min="0" disabled>
+                    </p>
+                    <p id="discount-amount" class="text-gray-600">- LKR 0.00</p>
+                </div>
+
+                <!-- VAT Row with Toggle -->
+                <div id="vat-row" class="flex justify-between items-center mb-2">
+                    <p class="text-gray-600 flex items-center">
+                        VAT 
+                        <label class="toggle-switch ml-2 no-print">
+                            <!-- Removed the 'checked' attribute -->
+                            <input type="checkbox" id="enable-vat">
+                            <span class="slider"></span>
+                        </label>
+                        (<input type="number" id="tax-rate" class="w-10 text-right no-border px-1 focus:outline-none focus:ring-2 focus:ring-red-500 accent-focus-ring" value="18">%)
+                    </p>
+                    <p id="tax-amount" class="text-gray-600">LKR 0.00</p>
+                </div>
+                <div class="flex justify-between items-center border-t-2 border-gray-800 pt-2">
+                    <p class="font-bold text-xl text-gray-800">Total</p>
+                    <p id="grand-total" class="font-bold text-xl text-red-600 accent-text">LKR 0.00</p>
+                </div>
+            </div>
+        </div>
+
+        <!-- Notes Section -->
+        <div class="mb-8">
+            <p class="font-bold text-gray-800">Notes</p>
+            <div class="notes-editor-container border border-gray-300 rounded-lg">
+                <div id="quill-notes-editor">
+                </div>
+            </div>
+        </div>
+
+        <!-- Terms and Conditions Section -->
+        <div id="terms-and-conditions-section" class="mb-8 p-4 bg-gray-50 rounded-lg border-l-4 border-red-600 accent-border">
+            <div class="flex justify-between items-center mb-2">
+                <p class="font-bold text-gray-800">Terms and Conditions</p>
+                <label class="toggle-switch no-print">
+                    <input type="checkbox" id="enable-terms" checked>
+                    <span class="slider"></span>
+                </label>
+            </div>
+            <div id="terms-content">
+                <p class="text-sm text-gray-600">Payment is due within 
+                    <input type="number" class="w-10 text-center text-red-600 font-bold bg-transparent no-border focus:outline-none focus:ring-2 focus:ring-red-500 accent-text accent-focus-ring accent-border" value="30">
+                    days.
+                </p>
+                <div class="mt-4">
+                    <p class="font-bold text-gray-800 mb-1">Bank Account Details:</p>
+                    <div class="text-sm text-gray-600 flex justify-between space-x-4">
+                        <!-- Bank 1 -->
+                        <div class="flex-1">
+                            <p>8599405</p>
+                            <p>BANK OF CEYLON</p>
+                            <p>Ratnapura Super Grade</p>
+                        </div>
+                        <!-- Bank 2 -->
+                        <div class="flex-1">
+                            <p>8175002910</p>
+                            <p>COMMERCIAL BANK</p>
+                            <p>Kuruwita</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Partnership Logos Section -->
+        <div class="flex justify-center items-center gap-6 mb-8">
+            <img src="https://www.w3data.cloud/templates/lagom2/assets/img/logo/logo_big.1165320355.png" onerror="this.onerror=null; this.src='https://placehold.co/120x32/gray/white?text=W3Data';" alt="W3 Data Cloud Logo" class="h-8 object-contain">
+            <img src="https://www.domains.lk/wp-content/uploads/2023/03/Horizontal-logo-with-the-WHITE-tagline-01-e1681750735735.png" onerror="this.onerror=null; this.src='https://placehold.co/120x32/gray/white?text=Domains.lk';" alt="Domains.lk Logo" class="h-8 object-contain">
+            <img src="https://uhf.microsoft.com/images/microsoft/RE1Mu3b.png" onerror="this.onerror=null; this.src='https://placehold.co/120x32/gray/white?text=Microsoft';" alt="Microsoft Logo" class="h-8 object-contain">
+            <img src="https://workspace.google.com/lp/static/images/logo-google.svg?fingerprint=0faafdf5bbdecd4d8899f0fcce45dce1" onerror="this.onerror=null; this.src='https://placehold.co/120x32/gray/white?text=Google';" alt="Google Workspace Logo" class="h-8 object-contain">
+        </div>
+        
+        <!-- Footer with Print Button -->
+        <div class="flex flex-col sm:flex-row justify-center gap-4 no-print">
+            <button id="print-button" class="bg-red-600 text-white px-6 py-3 rounded-full shadow-lg hover:bg-red-700 transition-colors transform hover:scale-105 w-full sm:w-auto accent-button">
+                Save as PDF
+            </button>
+            <button id="whatsapp-button" class="bg-gray-500 text-white px-6 py-3 rounded-full shadow-lg hover:bg-gray-600 transition-colors transform hover:scale-105 w-full sm:w-auto">
+                Share on WhatsApp
+            </button>
+            <button id="email-button" class="bg-gray-500 text-white px-6 py-3 rounded-full shadow-lg hover:bg-gray-600 transition-colors transform hover:scale-105 w-full sm:w-auto">
+                Email Invoice
+            </button>
+        </div>
+        
+        <!-- Note for Printed Document -->
+        <div class="print-only text-center mt-8 font-mono text-sm text-gray-500">
+            <p>This is a computer generated document and no signature needed</p>
+        </div>
+    </div>
+    
+    <!-- Quill Rich Text Editor JS -->
+    <script src="https://cdn.jsdelivr.net/npm/quill@2.0.0-rc.2/dist/quill.js"></script>
+
+    <script>
+        // Initialize a Quill instance
+        let quill;
+        // Global variable to store the original document title
+        let originalTitle = document.title;
+        
+        /**
+         * Parses a document number string (e.g., 'INV-001') and returns the next
+         * incremental number as a formatted string.
+         * @param {string} lastNumber The last number used (e.g., 'INV-001').
+         * @param {string} prefix The prefix for the document (e.g., 'INV-' or 'QTN-').
+         * @returns {string} The next document number (e.g., 'INV-002').
+         */
+        function getNextDocumentNumber(lastNumber, prefix) {
+            // Find the numeric part of the last number
+            const numberPart = lastNumber.replace(prefix, '');
+            // Convert to an integer and increment
+            const nextNumber = parseInt(numberPart, 10) + 1;
+            // Pad the number with leading zeros to maintain the original length (e.g., '001')
+            const paddedNumber = String(nextNumber).padStart(numberPart.length, '0');
+            return `${prefix}${paddedNumber}`;
+        }
+        
+        // This function formats a date string into a user-friendly format
+        function formatDate(dateString) {
+            if (!dateString) return '';
+            const date = new Date(dateString);
+            const options = { year: 'numeric', month: 'long', day: 'numeric' };
+            return date.toLocaleDateString('en-US', options);
+        }
+
+
+        document.addEventListener('DOMContentLoaded', () => {
+            // Set the current date as the default invoice date
+            const today = new Date();
+            const year = today.getFullYear();
+            const month = String(today.getMonth() + 1).padStart(2, '0');
+            const day = String(today.getDate()).padStart(2, '0');
+            const dateInput = document.getElementById('invoice-date');
+            dateInput.value = `${year}-${month}-${day}`;
+            
+            // Set the print-only date text
+            document.getElementById('invoice-date-print').textContent = formatDate(dateInput.value);
+
+            // Add an event listener to update the print-only date when the input changes
+            dateInput.addEventListener('change', (e) => {
+                document.getElementById('invoice-date-print').textContent = formatDate(e.target.value);
+            });
+            
+            // --- New functionality for automated document numbering ---
+            const invoiceNumberInput = document.getElementById('invoice-number');
+            const lastInvoiceNumber = localStorage.getItem('lastInvoiceNumber');
+            const lastQuotationNumber = localStorage.getItem('lastQuotationNumber');
+            
+            // Use the last stored quotation number, or start from 6500 if none exists.
+            if (lastQuotationNumber) {
+                invoiceNumberInput.value = getNextDocumentNumber(lastQuotationNumber, 'QTN-');
+            } else {
+                invoiceNumberInput.value = 'QTN-6501';
+            }
+            
+            // Initialize Quill Editor
+            const toolbarOptions = [
+                ['bold', 'italic', 'underline'],
+                [{ 'list': 'ordered'}, { 'list': 'bullet' }]
+            ];
+            quill = new Quill('#quill-notes-editor', {
+                theme: 'snow',
+                placeholder: '',
+                modules: {
+                    toolbar: toolbarOptions
+                }
+            });
+
+            // Set the default content for the quotation notes
+            quill.setContents([
+                { insert: 'Corporate customers must send a signed PO to confirm the project.'},
+                { attributes: { list: 'ordered' }, insert: '\n' },
+                { insert: 'Individual(s) must pay 25% to confirm and complete the payment by 30 days.'},
+                { attributes: { list: 'ordered' }, insert: '\n' },
+                { insert: 'This quotation is valid for 10 days only.'},
+                { attributes: { list: 'ordered' }, insert: '\n' }
+            ]);
+            
+            // Programmatically blur the editor after a short delay to remove the persistent focus outline
+            setTimeout(() => {
+                quill.blur();
+            }, 0);
+
+
+            // Add event listeners for all input changes to trigger calculation
+            document.getElementById('invoice-items').addEventListener('input', calculateTotals);
+            document.getElementById('tax-rate').addEventListener('input', calculateTotals);
+            document.getElementById('add-item').addEventListener('click', addItem);
+            
+            // Add event listeners for the VAT and Terms and Conditions toggle switches
+            document.getElementById('enable-vat').addEventListener('change', (e) => {
+                toggleSection('vat-row', e.target.checked);
+                calculateTotals();
+            });
+            document.getElementById('enable-terms').addEventListener('change', (e) => {
+                toggleSection('terms-and-conditions-section', e.target.checked);
+            });
+            
+            // Add event listeners for the new discount feature
+            const discountToggle = document.getElementById('enable-discount');
+            const discountValueInput = document.getElementById('discount-value');
+            const discountTypeSelect = document.getElementById('discount-type');
+            
+            discountToggle.addEventListener('change', (e) => {
+                toggleDiscountSection(e.target.checked);
+                calculateTotals();
+            });
+            discountValueInput.addEventListener('input', calculateTotals);
+            discountTypeSelect.addEventListener('change', calculateTotals);
+
+            // Add event listener for the new document type toggle switch
+            document.getElementById('document-type-toggle').addEventListener('change', (e) => {
+                const titleElement = document.getElementById('document-title');
+                const invoiceNumberElement = document.getElementById('invoice-number');
+                const container = document.querySelector('.invoice-container');
+                
+                // Changed the logic to match the new toggle position.
+                // e.target.checked is now for 'Invoice' (right side).
+                if (e.target.checked) {
+                    titleElement.textContent = 'INVOICE';
+                    container.classList.remove('quotation-theme');
+
+                    if (lastInvoiceNumber) {
+                        invoiceNumberElement.value = getNextDocumentNumber(lastInvoiceNumber, 'INV-');
+                    } else {
+                        invoiceNumberElement.value = 'INV-6501';
+                    }
+                    
+                    quill.setContents([{ insert: 'Thank you for your business!\n' }]);
+                } else {
+                    titleElement.textContent = 'QUOTATION';
+                    container.classList.add('quotation-theme');
+                    
+                    if (lastQuotationNumber) {
+                        invoiceNumberElement.value = getNextDocumentNumber(lastQuotationNumber, 'QTN-');
+                    } else {
+                        invoiceNumberElement.value = 'QTN-6501';
+                    }
+                    
+                    quill.setContents([
+                        { insert: 'Corporate customers must send a signed PO to confirm the project.'},
+                        { attributes: { list: 'ordered' }, insert: '\n' },
+                        { insert: 'Individual(s) must pay 25% to confirm and complete the payment by 30 days.'},
+                        { attributes: { list: 'ordered' }, insert: '\n' },
+                        { insert: 'This quotation is valid for 10 days only.'},
+                        { attributes: { list: 'ordered' }, insert: '\n' }
+                    ]);
+                    
+                    setTimeout(() => {
+                        quill.blur();
+                    }, 0);
+                }
+            });
+
+
+            // Add event listeners for the new sharing buttons
+            document.getElementById('whatsapp-button').addEventListener('click', shareOnWhatsApp);
+            document.getElementById('email-button').addEventListener('click', shareViaEmail);
+
+            // Modify the print button to first set the document title, then print, then reset the title
+            document.getElementById('print-button').addEventListener('click', () => {
+                const invoiceNumber = document.getElementById('invoice-number').value;
+
+                // Temporarily set the document title to the invoice number for a better PDF filename
+                document.title = `${invoiceNumber}.pdf`;
+                
+                // --- New functionality to save the last number to local storage ---
+                const documentTypeToggle = document.getElementById('document-type-toggle');
+                if (documentTypeToggle.checked) {
+                    // It's an invoice
+                    localStorage.setItem('lastInvoiceNumber', invoiceNumber);
+                } else {
+                    // It's a quotation
+                    localStorage.setItem('lastQuotationNumber', invoiceNumber);
+                }
+                
+                // Trigger the print dialog
+                window.print();
+            });
+
+            // Add a listener for the afterprint event to reset the document title
+            window.addEventListener('afterprint', () => {
+                document.title = originalTitle;
+            });
+
+
+            // Add blur event listener for the initial price input
+            const initialPriceInput = document.querySelector('.price');
+            initialPriceInput.addEventListener('blur', function() {
+                const value = parseCurrency(this.value);
+                this.value = value.toFixed(2);
+                calculateTotals();
+            });
+
+            // Add input event listener for the initial description field
+            const initialDescriptionInput = document.querySelector('.description');
+            initialDescriptionInput.addEventListener('input', function() {
+                this.value = this.value.toUpperCase();
+            });
+
+
+            // Initial state check for toggles
+            // These lines now correctly check for a false 'checked' attribute, turning off the sections by default
+            toggleDiscountSection(document.getElementById('enable-discount').checked);
+            toggleSection('vat-row', document.getElementById('enable-vat').checked);
+            toggleSection('terms-and-conditions-section', document.getElementById('enable-terms').checked);
+            
+            calculateTotals();
+        });
+
+        // Function to toggle a section's visibility and style
+        function toggleSection(id, isChecked) {
+            const section = document.getElementById(id);
+            if (isChecked) {
+                // When checked, remove disabled state and hide-on-print class
+                section.classList.remove('disabled-section');
+                section.classList.remove('hide-on-print');
+            } else {
+                // When unchecked, add disabled state for screen and hide-on-print for PDF
+                section.classList.add('disabled-section');
+                section.classList.add('hide-on-print');
+            }
+        }
+        
+        // This is the new, specific function to correctly handle the discount section.
+        // It applies the disabled-section class and also sets the disabled attribute on the inputs.
+        function toggleDiscountSection(isChecked) {
+            const section = document.getElementById('discount-row');
+            const valueInput = document.getElementById('discount-value');
+            const typeSelect = document.getElementById('discount-type');
+            
+            if (isChecked) {
+                section.classList.remove('disabled-section');
+                section.classList.remove('hide-on-print');
+                valueInput.disabled = false;
+                typeSelect.disabled = false;
+            } else {
+                section.classList.add('disabled-section');
+                section.classList.add('hide-on-print');
+                valueInput.disabled = true;
+                typeSelect.disabled = true;
+            }
+        }
+
+        // Function to format a number as currency
+        function formatCurrency(amount) {
+            // Ensure the amount is a number before formatting
+            const numericAmount = typeof amount === 'string' ? parseFloat(amount) : amount;
+            const formatter = new Intl.NumberFormat('en-US', {
+                style: 'currency',
+                currency: 'LKR',
+                minimumFractionDigits: 2,
+                maximumFractionDigits: 2
+            });
+            return formatter.format(numericAmount);
+        }
+
+        // Function to remove currency symbol and commas for calculation
+        function parseCurrency(text) {
+            // Remove currency symbol, commas, and other non-digit characters except for a period
+            return parseFloat(text.replace(/[^0-9.]/g, '')) || 0;
+        }
+
+        // Function to add a new item row to the table
+        function addItem() {
+            const itemTable = document.getElementById('invoice-items');
+            const newRow = document.createElement('tr');
+            newRow.className = 'item-row border-b border-gray-200';
+            newRow.innerHTML = `
+                <td class="p-3">
+                    <input type="text" class="w-full bg-transparent focus:outline-none description uppercase" placeholder="Item description">
+                </td>
+                <td class="p-3 text-right"><input type="number" class="w-20 text-right bg-transparent focus:outline-none quantity" value="0" min="0"></td>
+                <td class="p-3 text-right"><input type="text" class="w-20 text-right bg-transparent focus:outline-none price" value="0.00"></td>
+                <td class="p-3 text-right total-price">${formatCurrency(0)}</td>
+                <td class="p-3 text-right no-print"><button onclick="removeItem(this)" class="text-red-500 hover:text-red-700 font-bold">X</button></td>
+            `;
+            itemTable.appendChild(newRow);
+
+            // Add blur event listener to the new price input
+            const newPriceInput = newRow.querySelector('.price');
+            newPriceInput.addEventListener('blur', function() {
+                const value = parseCurrency(this.value);
+                this.value = value.toFixed(2);
+                calculateTotals();
+            });
+
+            // Add input event listener to the new description field
+            const newDescriptionInput = newRow.querySelector('.description');
+            newDescriptionInput.addEventListener('input', function() {
+                this.value = this.value.toUpperCase();
+            });
+            
+            calculateTotals();
+        }
+
+        // Function to remove an item row from the table
+        function removeItem(button) {
+            const row = button.closest('.item-row');
+            row.remove();
+            calculateTotals();
+        }
+
+        // Function to calculate all the totals
+        function calculateTotals() {
+            let subtotal = 0;
+            const itemRows = document.querySelectorAll('.item-row');
+
+            itemRows.forEach(row => {
+                const quantity = parseFloat(row.querySelector('.quantity').value) || 0;
+                // Use a different selector for the price to get the value
+                const priceText = row.querySelector('.price').value;
+                const price = parseCurrency(priceText);
+                const total = quantity * price;
+
+                row.querySelector('.total-price').textContent = formatCurrency(total);
+                subtotal += total;
+            });
+            
+            // --- Discount Calculation Logic ---
+            const enableDiscount = document.getElementById('enable-discount').checked;
+            let discountAmount = 0;
+            if (enableDiscount) {
+                const discountType = document.getElementById('discount-type').value;
+                const discountValue = parseFloat(document.getElementById('discount-value').value) || 0;
+                
+                if (discountType === 'percentage') {
+                    discountAmount = subtotal * (discountValue / 100);
+                } else if (discountType === 'amount') {
+                    discountAmount = discountValue;
+                }
+            }
+            document.getElementById('discount-amount').textContent = `- ${formatCurrency(discountAmount)}`;
+
+            let totalAfterDiscount = subtotal - discountAmount;
+            
+            // --- VAT Calculation Logic ---
+            const enableVat = document.getElementById('enable-vat').checked;
+            const taxRateInput = document.getElementById('tax-rate');
+            let taxAmount = 0;
+
+            if (enableVat) {
+                const taxRate = parseFloat(taxRateInput.value) || 0;
+                taxAmount = totalAfterDiscount * (taxRate / 100);
+                taxRateInput.disabled = false;
+                taxRateInput.classList.remove('text-gray-400');
+            } else {
+                taxRateInput.disabled = true;
+                taxRateInput.classList.add('text-gray-400');
+            }
+
+            const grandTotal = totalAfterDiscount + taxAmount;
+
+            document.getElementById('subtotal').textContent = formatCurrency(subtotal);
+            document.getElementById('tax-amount').textContent = formatCurrency(taxAmount);
+            document.getElementById('grand-total').textContent = formatCurrency(grandTotal);
+        }
+
+        // Function to share via WhatsApp
+        function shareOnWhatsApp() {
+            // Ensure totals are calculated before sharing
+            calculateTotals();
+
+            const invoiceNumber = document.getElementById('invoice-number').value;
+            const subtotal = document.getElementById('subtotal').textContent;
+            const grandTotal = document.getElementById('grand-total').textContent;
+            const notesContent = quill.getText();
+            const documentType = document.getElementById('document-title').textContent;
+            
+            // --- New logic to include discount amount if enabled ---
+            let discountMessage = '';
+            const enableDiscount = document.getElementById('enable-discount').checked;
+            if (enableDiscount) {
+                const discountAmount = document.getElementById('discount-amount').textContent;
+                discountMessage = `\nDiscount: ${discountAmount}`;
+            }
+
+            const message = `Hello, here is your ${documentType.toLowerCase()} from Lumos Information Technology. \n\n${documentType} Number: ${invoiceNumber}\nSubtotal: ${subtotal}${discountMessage}\nTotal Amount: ${grandTotal}\n\nNotes:\n${notesContent}`;
+            
+            const whatsappUrl = `https://wa.me/?text=${encodeURIComponent(message)}`;
+            window.open(whatsappUrl, '_blank');
+        }
+
+        // Function to share via Email
+        function shareViaEmail() {
+            // Ensure totals are calculated before sharing
+            calculateTotals();
+            
+            const invoiceNumber = document.getElementById('invoice-number').value;
+            const grandTotal = document.getElementById('grand-total').textContent;
+            const notesContent = quill.getText();
+            const documentType = document.getElementById('document-title').textContent;
+            
+            const subject = `${documentType} ${invoiceNumber} from Lumos Information Technology`;
+            const body = `Dear Client,\n\nHere is your ${documentType.toLowerCase()}. Please find the details below:\n\n${documentType} Number: ${invoiceNumber}\nTotal Amount: ${grandTotal}\n\nNotes:\n${notesContent}\n\nThank you for your business!`;
+
+            const mailtoUrl = `mailto:?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+            window.location.href = mailtoUrl;
+        }
+    </script>
+</body>
+</html>
